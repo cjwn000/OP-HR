@@ -6,8 +6,17 @@
 --   관리자 : admin  / admin1234
 --   사용자 : kim    / user1234
 --   사용자 : lee    / user1234
+--
+-- ※ 공용 Aiven DB(defaultdb)에는 이 파일이 아니라 2026-11-14에 별도로 넣은 계정이 있음.
+--   account_id 1~3이 이미 있어서 INSERT IGNORE로 위 계정들은 들어가지 않음.
+--   공용 DB 실제 테스트 계정 (2026-11-29 비밀번호 초기화):
+--     admin01 / admin1234  (ADMIN)
+--     user01  / user1234   (USER)
+--     inactive01 / user1234 (비활성 → 로그인 차단 테스트용)
+--     resign01   / user1234 (퇴사자 → 로그인 차단 테스트용)
 -- ※ Java HashUtil 도 SHA-256 → 64자리 소문자 16진수 로 만들어야 로그인이 맞음
--- =====================================================================
+-- =======================================
+-- ==============================
 
 -- ---------- 기준정보 ----------
 INSERT IGNORE INTO departments (dept_id, dept_name, description) VALUES
