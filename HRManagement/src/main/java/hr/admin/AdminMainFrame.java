@@ -1,8 +1,11 @@
 package hr.admin;
 
+import hr.attendance.AttendanceManagePanel;
 import hr.common.HeaderPanel;
 import hr.common.ScreenPanel;
 import hr.common.Session;
+import hr.payroll.EmployeeAllowancePanel;
+import hr.payroll.PayrollPanel;
 
 import javax.swing.*;
 import javax.swing.tree.DefaultMutableTreeNode;
@@ -55,7 +58,7 @@ public class AdminMainFrame extends JFrame {
 
         DefaultMutableTreeNode hr = group(root, "인사관리");
         menu(hr, "ADM-02", "직원 목록", null);
-        menu(hr, "ADM-04", "계정·권한", null);
+        menu(hr, "ADM-04", "계정·권한", AccountManagePanel::new);
 
         DefaultMutableTreeNode master = group(root, "기준정보");
         menu(master, "ADM-05", "부서", null);
@@ -66,13 +69,13 @@ public class AdminMainFrame extends JFrame {
         menu(master, "ADM-10", "수당·공제 항목", null);
 
         DefaultMutableTreeNode attend = group(root, "근태·휴가");
-        menu(attend, "ADM-11", "근태 기록", null);
+        menu(attend, "ADM-11", "근태 기록", AttendanceManagePanel::new);
         menu(attend, "ADM-12", "휴가 승인", null);
 
         DefaultMutableTreeNode pay = group(root, "급여");
         menu(pay, "ADM-13", "기본급 이력", null);
-        menu(pay, "ADM-14", "직원별 수당", null);
-        menu(pay, "ADM-15", "급여 산정·확정", null);
+        menu(pay, "ADM-14", "직원별 수당", EmployeeAllowancePanel::new);
+        menu(pay, "ADM-15", "급여 산정·확정", PayrollPanel::new);
 
         DefaultMutableTreeNode etc = group(root, "평가·공지");
         menu(etc, "ADM-17", "인사평가", null);
