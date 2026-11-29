@@ -36,6 +36,37 @@ public abstract class ScreenPanel extends JPanel {
         }
     }
 
+    /** 버튼 동작처럼 DB 예외가 날 수 있는 작업 */
+    public interface Task {
+        void run() throws Exception;
+    }
+
+    /** 작업을 실행하고, 실패하면 하단 메시지에 원인을 보여 준다. */
+    protected void act(Task task) {
+        try {
+            message.setText(" ");
+            task.run();
+
+        } catch (IllegalArgumentException | java.time.DateTimeException e) {
+            message.setText(e.getMessage()); // 입력 검증 실패
+
+        } catch (Exception e) {
+            message.setText("처리 실패: " + e.getMessage());
+            e.printStackTrace();
+        }
+    }
+
+    /** yyyy-MM-dd 입력값을 날짜로 바꾼다. 비어 있으면 null. */
+    protected java.time.LocalDate date(JTextField field, String label) {
+        String s = field.getText().trim();
+        if (s.isEmpty()) return null;
+        try {
+            return java.time.LocalDate.parse(s);
+        } catch (java.time.DateTimeException e) {
+            throw new IllegalArgumentException(label + "은(는) yyyy-MM-dd 형식으로 입력하세요.");
+        }
+    }
+
     protected JTable table(String... columns) {
         return new JTable(new DefaultTableModel(columns, 0) {
             public boolean isCellEditable(int r, int c) {
