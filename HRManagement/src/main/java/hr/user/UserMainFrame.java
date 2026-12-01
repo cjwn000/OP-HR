@@ -1,8 +1,11 @@
-
 package hr.user;
 
+import user1.performance.attendance.ClockPanel;
+import user1.performance.attendance.MyAttendancePanel;
 import hr.common.HeaderPanel;
 import hr.common.ScreenPanel;
+import user1.performance.leave.LeaveHistoryPanel;
+import user1.performance.leave.LeaveRequestPanel;
 
 import javax.swing.*;
 import java.awt.*;
@@ -26,12 +29,12 @@ public class UserMainFrame extends JFrame {
 
         register(menu, "USR-01", "홈", new HomePanel(this));
         register(menu, "USR-02", "내 인사정보", new MyProfilePanel());
-        register(menu, "USR-03", "출퇴근", placeholder("출퇴근"));
-        register(menu, "USR-04", "내 근태", placeholder("내 근태"));
-        register(menu, "USR-05", "휴가 신청", placeholder("휴가 신청"));
-        register(menu, "USR-06", "휴가 내역", placeholder("휴가 내역"));
+        register(menu, "USR-03", "출퇴근", new ClockPanel());
+        register(menu, "USR-04", "내 근태", new MyAttendancePanel());
+        register(menu, "USR-05", "휴가 신청", new LeaveRequestPanel());
+        register(menu, "USR-06", "휴가 내역", new LeaveHistoryPanel());
         register(menu, "USR-07", "급여 명세", new PayrollStatementPanel());
-        register(menu, "USR-08", "평가 결과", placeholder("평가 결과"));
+        register(menu, "USR-08", "평가 결과", new hr.performance.MyEvaluationPanel());
         register(menu, "USR-09", "공지사항", new NoticePanel());
 
         setSize(1200, 750);
@@ -51,7 +54,8 @@ public class UserMainFrame extends JFrame {
 
     private JPanel placeholder(String name) {
         JPanel p = new JPanel(new BorderLayout());
-        p.add(new JLabel(name + " (팀원 구현 예정)", SwingConstants.CENTER));
+        p.add(new JLabel(name + " (팀원" +
+                " 구현 예정)", SwingConstants.CENTER));
         return p;
     }
 

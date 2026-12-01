@@ -6,6 +6,7 @@ import hr.common.ScreenPanel;
 import hr.common.Session;
 import hr.payroll.EmployeeAllowancePanel;
 import hr.payroll.PayrollPanel;
+import user1.performance.performanceAD.PerformanceAdminPanel;
 
 import javax.swing.*;
 import javax.swing.tree.DefaultMutableTreeNode;
@@ -78,7 +79,7 @@ public class AdminMainFrame extends JFrame {
         menu(pay, "ADM-15", "급여 산정·확정", PayrollPanel::new);
 
         DefaultMutableTreeNode etc = group(root, "평가·공지");
-        menu(etc, "ADM-17", "인사평가", null);
+        menu(etc, "ADM-17", "인사평가", PerformanceAdminPanel::new);
         menu(etc, "ADM-18", "공지사항 관리", NoticeManagementPanel::new);
 
         tree = new JTree(root);
