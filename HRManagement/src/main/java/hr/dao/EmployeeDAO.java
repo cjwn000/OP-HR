@@ -3,6 +3,9 @@ package hr.dao;
 
 import hr.db.DBConnection;
 import hr.dto.EmployeeDTO;
+import hr.dto.EmployeeListDTO;
+import java.util.ArrayList;
+import java.util.List;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -113,6 +116,159 @@ public class EmployeeDAO {
                 // 완성된 직원 DTO 반환
                 return e;
             }
+        }
+    }
+    public List<EmployeeListDTO> findAllForList() throws SQLException {
+        String sql = """
+            SELECT e.employee_id, e.employee_no, e.name, e.phone,
+                   e.hire_date, e.contract_end, e.status,
+                   d.dept_name, p.position_name, t.type_name
+            FROM employees e
+            LEFT JOIN departments d ON e.dept_id = d.dept_id
+            LEFT JOIN positions p ON e.position_id = p.position_id
+            LEFT JOIN employment_types t
+                   ON e.employment_type_id = t.employment_type_id
+            ORDER BY e.employee_no
+            """;
+
+        List<EmployeeListDTO> employees = new ArrayList<>();
+
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+
+            while (rs.next()) {
+                employees.add(new EmployeeListDTO(
+                        rs.getInt("employee_id"),
+                        rs.getString("employee_no"),
+                        rs.getString("name"),
+                        rs.getString("dept_name"),
+                        rs.getString("position_name"),
+                        rs.getString("type_name"),
+                        rs.getString("phone"),
+                        rs.getObject("hire_date", LocalDate.class),
+                        rs.getObject("contract_end", LocalDate.class),
+                        rs.getString("status")
+                ));
+            }
+        }
+
+        return employees;
+    }
+
+    public List<String> findActiveDepartmentNames() throws SQLException {
+        return findNames("""
+            SELECT dept_name FROM departments
+            WHERE is_active = TRUE ORDER BY dept_name
+            """);
+    }
+
+    public List<String> findActivePositionNames() throws SQLException {
+        return findNames("""
+            SELECT position_name FROM positions
+            WHERE is_active = TRUE ORDER BY position_name
+            """);
+    }
+
+    public List<String> findActiveEmploymentTypeNames() throws SQLException {
+        return findNames("""
+            SELECT type_name FROM employment_types
+            WHERE is_active = TRUE ORDER BY type_name
+            """);
+    }
+
+    private List<String> findNames(String sql) throws SQLException {
+        List<String> names = new ArrayList<>();
+
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+
+            while (rs.next()) {
+                names.add(rs.getString(1));
+            }
+        }
+
+        return names;
+    }
+    public record ReferenceOption(int id, String name) {
+        @Override
+        public String toString() {
+            return name;
+        }
+    }
+
+    public List<ReferenceOption> findDepartmentOptions(int currentId)
+            throws SQLException {
+        return findReferenceOptions("""
+            SELECT dept_id, dept_name
+            FROM departments
+            WHERE is_active = TRUE OR dept_id = ?
+            ORDER BY dept_name
+            """, currentId);
+    }
+
+    public List<ReferenceOption> findPositionOptions(int currentId)
+            throws SQLException {
+        return findReferenceOptions("""
+            SELECT position_id, position_name
+            FROM positions
+            WHERE is_active = TRUE OR position_id = ?
+            ORDER BY position_name
+            """, currentId);
+    }
+
+    public List<ReferenceOption> findEmploymentTypeOptions(int currentId)
+            throws SQLException {
+        return findReferenceOptions("""
+            SELECT employment_type_id, type_name
+            FROM employment_types
+            WHERE is_active = TRUE OR employment_type_id = ?
+            ORDER BY type_name
+            """, currentId);
+    }
+
+    private List<ReferenceOption> findReferenceOptions(String sql, int currentId)
+            throws SQLException {
+        List<ReferenceOption> options = new ArrayList<>();
+
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, currentId);
+
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    options.add(new ReferenceOption(rs.getInt(1), rs.getString(2)));
+                }
+            }
+        }
+
+        return options;
+    }
+
+    public boolean updateEmployee(EmployeeDTO employee) throws SQLException {
+        String sql = """
+            UPDATE employees
+            SET name = ?, phone = ?, email = ?, hire_date = ?,
+                contract_start = ?, contract_end = ?, dept_id = ?,
+                position_id = ?, employment_type_id = ?
+            WHERE employee_id = ? AND status <> 'RESIGNED'
+            """;
+
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, employee.getName());
+            ps.setString(2, employee.getPhone());
+            ps.setString(3, employee.getEmail());
+            ps.setObject(4, employee.getHireDate(), java.sql.Types.DATE);
+            ps.setObject(5, employee.getContractStart(), java.sql.Types.DATE);
+            ps.setObject(6, employee.getContractEnd(), java.sql.Types.DATE);
+            ps.setInt(7, employee.getDeptId());
+            ps.setInt(8, employee.getPositionId());
+            ps.setInt(9, employee.getEmploymentTypeId());
+            ps.setInt(10, employee.getEmployeeId());
+
+            return ps.executeUpdate() > 0;
         }
     }
 }
