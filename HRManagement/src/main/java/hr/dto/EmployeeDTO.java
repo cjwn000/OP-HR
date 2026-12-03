@@ -3,7 +3,6 @@ package hr.dto;
 
 import java.time.LocalDate;
 
-
 /**
  * employees 테이블의 데이터를 저장하는 DTO 클래스.
  *
