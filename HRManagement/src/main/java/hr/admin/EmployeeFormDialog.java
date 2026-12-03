@@ -1,24 +1,38 @@
 package hr.admin;
 
-import hr.dao.EmployeeDAO;
-import hr.dao.EmployeeDAO.ReferenceOption;
-import hr.dto.EmployeeDTO;
 import hr.common.HashUtil;
+import hr.dao.EmployeeDAO;
+import hr.dao.EmployeeFormDAO;
+import hr.dto.EmployeeDTO;
+import hr.dto.EmployeeFormDTO;
+import hr.dto.ReferenceOptionDTO;
 
 import javax.swing.*;
-import java.awt.*;
+import java.awt.BorderLayout;
+import java.awt.FlowLayout;
+import java.awt.GridLayout;
+import java.awt.Window;
+import java.math.BigDecimal;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
-import java.math.BigDecimal;
-import java.util.List;
-import java.util.concurrent.ExecutionException;
-import java.util.Objects;
 import java.util.Arrays;
+import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.ExecutionException;
 
+/**
+ * ADM-03 직원 등록·수정 모달 창.
+ *
+ * 직원 ID가 없으면 신규 등록 폼을 열고, ID가 있으면 기존 정보를 불러온다.
+ * 기준정보는 이름으로 표시하고 저장할 때 참조 ID를 사용한다.
+ * DB 조회와 저장은 SwingWorker에서 실행한다.
+ */
 public class EmployeeFormDialog extends JDialog {
 
     private final EmployeeDAO employeeDAO = new EmployeeDAO();
+    private final EmployeeFormDAO formDAO = new EmployeeFormDAO();
+    private final EmployeeService employeeService = new EmployeeService();
 
     private final JTextField employeeNoField = new JTextField(18);
     private final JTextField nameField = new JTextField(18);
@@ -28,28 +42,32 @@ public class EmployeeFormDialog extends JDialog {
     private final JTextField contractStartField = new JTextField(18);
     private final JTextField contractEndField = new JTextField(18);
 
-    private final JComboBox<ReferenceOption> departmentBox = new JComboBox<>();
-    private final JComboBox<ReferenceOption> positionBox = new JComboBox<>();
-    private final JComboBox<ReferenceOption> employmentTypeBox = new JComboBox<>();
-
-    private final JButton saveButton = new JButton("저장");
-    private final JButton cancelButton = new JButton("닫기");
-    private final JLabel statusLabel = new JLabel("직원 정보를 불러오는 중...");
-    private final EmployeeService employeeService = new EmployeeService();
+    // 신규 등록에서만 표시하는 항목
     private final JTextField baseSalaryField = new JTextField(18);
     private final JTextField usernameField = new JTextField(18);
     private final JPasswordField passwordField = new JPasswordField(18);
+
+    private final JComboBox<ReferenceOptionDTO> departmentBox = new JComboBox<>();
+    private final JComboBox<ReferenceOptionDTO> positionBox = new JComboBox<>();
+    private final JComboBox<ReferenceOptionDTO> employmentTypeBox = new JComboBox<>();
+
+    private final JButton saveButton = new JButton("저장");
+    private final JButton cancelButton = new JButton("닫기");
+    private final JLabel statusLabel = new JLabel("폼 정보를 불러오는 중...");
     private boolean saved;
 
-
-
+    /**
+     * 직원 ID에 따라 신규 등록 또는 수정 폼을 구성한다.
+     *
+     * @param owner 이 창을 연 상위 창
+     * @param employeeId 수정할 직원 ID. 신규 등록이면 null
+     */
     public EmployeeFormDialog(Window owner, Integer employeeId) {
         super(owner,
                 employeeId == null ? "ADM-03 직원 등록" : "ADM-03 직원 수정",
                 ModalityType.APPLICATION_MODAL);
 
         boolean registering = employeeId == null;
-
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
         employeeNoField.setEditable(registering);
         saveButton.setEnabled(false);
@@ -65,18 +83,12 @@ public class EmployeeFormDialog extends JDialog {
         addField(form, "부서", departmentBox);
         addField(form, "직급", positionBox);
         addField(form, "고용형태", employmentTypeBox);
+
         if (registering) {
             addField(form, "기본급 (시급제는 시급)", baseSalaryField);
             addField(form, "로그인 아이디", usernameField);
             addField(form, "초기 비밀번호", passwordField);
         }
-        saveButton.addActionListener(event -> {
-            if (registering) {
-                registerEmployee();
-            } else {
-                saveEmployee(employeeId);
-            }
-        });
 
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT));
         buttons.add(cancelButton);
@@ -93,39 +105,44 @@ public class EmployeeFormDialog extends JDialog {
         setContentPane(content);
 
         cancelButton.addActionListener(event -> dispose());
-        saveButton.addActionListener(event -> saveEmployee(employeeId));
+        saveButton.addActionListener(event -> saveForm(employeeId));
         getRootPane().setDefaultButton(saveButton);
 
         pack();
         setLocationRelativeTo(owner);
-
-        if (registering) {
-            loadRegistrationOptions();
-        } else {
-            loadEmployee(employeeId);
-        }
+        loadForm(employeeId);
     }
 
-
+    /** 저장에 성공했으면 true를 반환한다. 직원 목록의 갱신 여부에 사용한다. */
     public boolean isSaved() {
         return saved;
     }
 
-    private void loadEmployee(int employeeId) {
+    /** 수정할 직원과 콤보박스에 표시할 기준정보를 조회한다. */
+    private void loadForm(Integer employeeId) {
         new SwingWorker<FormData, Void>() {
             @Override
             protected FormData doInBackground() throws SQLException {
-                EmployeeDTO employee = employeeDAO.findById(employeeId);
+                EmployeeFormDTO employee = null;
 
-                if (employee == null || "RESIGNED".equals(employee.getStatus())) {
-                    return null;
+                if (employeeId != null) {
+                    EmployeeDTO detail = employeeDAO.findById(employeeId);
+                    if (detail == null || "RESIGNED".equals(detail.getStatus())) {
+                        return null;
+                    }
+                    employee = EmployeeFormDTO.from(detail);
                 }
+
+                // 수정 시 기존 선택값도 조회한다. 신규 등록에서는 활성 항목만 조회한다.
+                int deptId = employee == null ? 0 : employee.deptId();
+                int positionId = employee == null ? 0 : employee.positionId();
+                int typeId = employee == null ? 0 : employee.employmentTypeId();
 
                 return new FormData(
                         employee,
-                        employeeDAO.findDepartmentOptions(employee.getDeptId()),
-                        employeeDAO.findPositionOptions(employee.getPositionId()),
-                        employeeDAO.findEmploymentTypeOptions(employee.getEmploymentTypeId())
+                        formDAO.findDepartmentOptions(deptId),
+                        formDAO.findPositionOptions(positionId),
+                        formDAO.findEmploymentTypeOptions(typeId)
                 );
             }
 
@@ -143,56 +160,111 @@ public class EmployeeFormDialog extends JDialog {
                     }
 
                     fillForm(data);
-                    statusLabel.setText("날짜 형식: YYYY-MM-DD");
+                    if (data.departments().isEmpty()
+                            || data.positions().isEmpty()
+                            || data.employmentTypes().isEmpty()) {
+                        statusLabel.setText("선택할 부서·직급·고용형태를 확인하세요.");
+                        return;
+                    }
+
+                    statusLabel.setText("날짜를 YYYY-MM-DD 형식으로 입력하세요.");
                     saveButton.setEnabled(true);
                 } catch (InterruptedException exception) {
                     Thread.currentThread().interrupt();
-                    statusLabel.setText("직원 정보 조회가 중단됐습니다.");
+                    statusLabel.setText("조회가 중단됐습니다.");
                 } catch (ExecutionException exception) {
-                    statusLabel.setText("직원 정보를 불러오지 못했습니다.");
+                    statusLabel.setText("직원 정보 또는 기준정보를 불러오지 못했습니다.");
                 }
             }
         }.execute();
     }
 
+    /** 조회한 직원 정보와 기준정보 선택지를 폼에 반영한다. */
     private void fillForm(FormData data) {
-        EmployeeDTO employee = data.employee();
+        EmployeeFormDTO employee = data.employee();
 
-        employeeNoField.setText(employee.getEmployeeNo());
-        nameField.setText(employee.getName());
-        phoneField.setText(employee.getPhone());
-        emailField.setText(employee.getEmail());
-        hireDateField.setText(Objects.toString(employee.getHireDate(), ""));
-        contractStartField.setText(Objects.toString(employee.getContractStart(), ""));
-        contractEndField.setText(Objects.toString(employee.getContractEnd(), ""));
-
-        selectOption(departmentBox, data.departments(), employee.getDeptId());
-        selectOption(positionBox, data.positions(), employee.getPositionId());
-        selectOption(employmentTypeBox, data.employmentTypes(),
-                employee.getEmploymentTypeId());
-    }
-
-    private void saveEmployee(int employeeId) {
-        EmployeeDTO employee;
-        try {
-            employee = readForm(employeeId);
-        } catch (DateTimeParseException exception) {
-            statusLabel.setText("날짜를 YYYY-MM-DD 형식으로 입력하세요.");
-            return;
-        } catch (IllegalArgumentException exception) {
-            statusLabel.setText(exception.getMessage());
-            return;
+        if (employee != null) {
+            employeeNoField.setText(employee.employeeNo());
+            nameField.setText(employee.name());
+            phoneField.setText(employee.phone());
+            emailField.setText(employee.email());
+            hireDateField.setText(Objects.toString(employee.hireDate(), ""));
+            contractStartField.setText(Objects.toString(employee.contractStart(), ""));
+            contractEndField.setText(Objects.toString(employee.contractEnd(), ""));
         }
 
+        setOptions(departmentBox, data.departments(),
+                employee == null ? 0 : employee.deptId());
+        setOptions(positionBox, data.positions(),
+                employee == null ? 0 : employee.positionId());
+        setOptions(employmentTypeBox, data.employmentTypes(),
+                employee == null ? 0 : employee.employmentTypeId());
+    }
+
+    /** 입력값을 검증한 뒤 직원 ID에 따라 등록 또는 수정 작업을 실행한다. */
+    private void saveForm(Integer employeeId) {
+        try {
+            EmployeeFormDTO employee = readForm(employeeId);
+
+            if (employeeId == null) {
+                registerEmployee(employee);
+            } else {
+                runSave(
+                        "직원 정보를 저장하는 중...",
+                        "수정할 직원을 찾지 못했거나 변경된 행이 없습니다.",
+                        () -> formDAO.updateEmployee(employee)
+                );
+            }
+        } catch (DateTimeParseException exception) {
+            statusLabel.setText("날짜를 YYYY-MM-DD 형식으로 입력하세요.");
+        } catch (NumberFormatException exception) {
+            statusLabel.setText("기본급을 숫자로 입력하세요.");
+        } catch (IllegalArgumentException exception) {
+            statusLabel.setText(exception.getMessage());
+        }
+    }
+
+    /** 등록 전용 항목을 검사하고 기존 등록 서비스에 전달한다. */
+    private void registerEmployee(EmployeeFormDTO employee) {
+        String username = usernameField.getText().strip();
+        if (username.isEmpty()) {
+            throw new IllegalArgumentException("로그인 아이디를 입력하세요.");
+        }
+
+        BigDecimal baseSalary = new BigDecimal(baseSalaryField.getText().strip());
+        if (baseSalary.signum() < 0 || baseSalary.scale() > 2) {
+            throw new IllegalArgumentException("기본급은 0 이상, 소수점 둘째 자리까지 입력하세요.");
+        }
+
+        char[] password = passwordField.getPassword();
+        if (password.length == 0) {
+            throw new IllegalArgumentException("초기 비밀번호를 입력하세요.");
+        }
+
+        runSave("직원을 등록하는 중...", "직원을 등록하지 못했습니다.", () -> {
+            try {
+                String passwordHash = HashUtil.sha256(new String(password));
+                employeeService.register(
+                        employee.toEmployeeDTO(), baseSalary, username, passwordHash
+                );
+                return true;
+            } finally {
+                Arrays.fill(password, '\0');
+            }
+        });
+    }
+
+    /** 저장 중에는 중복 요청을 막고, 저장에 성공하면 창을 닫는다. */
+    private void runSave(String progressMessage, String noChangeMessage, SaveTask task) {
         saveButton.setEnabled(false);
         cancelButton.setEnabled(false);
         setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
-        statusLabel.setText("저장 중...");
+        statusLabel.setText(progressMessage);
 
         new SwingWorker<Boolean, Void>() {
             @Override
             protected Boolean doInBackground() throws SQLException {
-                return employeeDAO.updateEmployee(employee);
+                return task.run();
             }
 
             @Override
@@ -201,149 +273,38 @@ public class EmployeeFormDialog extends JDialog {
                     saved = get();
                     if (saved) {
                         dispose();
-                        return;
+                    } else {
+                        statusLabel.setText(noChangeMessage);
                     }
-                    statusLabel.setText("변경된 행이 없습니다. 목록을 확인하세요.");
                 } catch (InterruptedException exception) {
                     Thread.currentThread().interrupt();
                     statusLabel.setText("저장 결과 확인이 중단됐습니다.");
                 } catch (ExecutionException exception) {
-                    statusLabel.setText("저장에 실패했습니다. DB 연결과 입력값을 확인하세요.");
-                } finally {
-                    saveButton.setEnabled(true);
-                    cancelButton.setEnabled(true);
-                    setDefaultCloseOperation(DISPOSE_ON_CLOSE);
-                }
-            }
-        }.execute();
-    }
-    private void loadRegistrationOptions() {
-        statusLabel.setText("부서·직급·고용형태를 불러오는 중...");
-
-        new SwingWorker<FormData, Void>() {
-            @Override
-            protected FormData doInBackground() throws SQLException {
-                // 기존 직원의 선택값을 포함할 필요가 없어 0을 전달합니다.
-                return new FormData(
-                        null,
-                        employeeDAO.findDepartmentOptions(0),
-                        employeeDAO.findPositionOptions(0),
-                        employeeDAO.findEmploymentTypeOptions(0)
-                );
-            }
-
-            @Override
-            protected void done() {
-                if (!isDisplayable()) {
-                    return;
-                }
-
-                try {
-                    FormData data = get();
-                    selectOption(departmentBox, data.departments(), 0);
-                    selectOption(positionBox, data.positions(), 0);
-                    selectOption(employmentTypeBox, data.employmentTypes(), 0);
-
-                    if (data.departments().isEmpty() || data.positions().isEmpty()
-                            || data.employmentTypes().isEmpty()) {
-                        statusLabel.setText("활성 부서·직급·고용형태를 먼저 등록하세요.");
-                        return;
+                    Throwable cause = exception.getCause();
+                    if (cause instanceof SQLException sql && sql.getErrorCode() == 1062) {
+                        statusLabel.setText("이미 등록된 사번 또는 로그인 아이디입니다.");
+                    } else {
+                        statusLabel.setText("저장에 실패했습니다. DB 연결과 입력값을 확인하세요.");
                     }
-
-                    statusLabel.setText("날짜를 YYYY-MM-DD 형식으로 입력하세요.");
-                    saveButton.setEnabled(true);
-                } catch (InterruptedException exception) {
-                    Thread.currentThread().interrupt();
-                    statusLabel.setText("기준정보 조회가 중단됐습니다.");
-                } catch (ExecutionException exception) {
-                    statusLabel.setText("기준정보를 불러오지 못했습니다.");
-                }
-            }
-        }.execute();
-    }
-
-    private void registerEmployee() {
-        String employeeNo = employeeNoField.getText().strip();
-        String username = usernameField.getText().strip();
-
-        if (employeeNo.isEmpty() || username.isEmpty()) {
-            statusLabel.setText("사번과 로그인 아이디를 입력하세요.");
-            return;
-        }
-
-        EmployeeDTO employee;
-        BigDecimal baseSalary;
-
-        try {
-            // INSERT에서 ID가 생성되므로 여기서 전달한 0은 폼 검증용입니다.
-            employee = readForm(0);
-            employee.setEmployeeNo(employeeNo);
-
-            baseSalary = new BigDecimal(baseSalaryField.getText().strip());
-            if (baseSalary.signum() < 0 || baseSalary.scale() > 2) {
-                statusLabel.setText("기본급은 0 이상, 소수점 둘째 자리까지 입력하세요.");
-                return;
-            }
-        } catch (DateTimeParseException exception) {
-            statusLabel.setText("날짜를 YYYY-MM-DD 형식으로 입력하세요.");
-            return;
-        } catch (NumberFormatException exception) {
-            statusLabel.setText("기본급을 숫자로 입력하세요.");
-            return;
-        } catch (IllegalArgumentException exception) {
-            statusLabel.setText(exception.getMessage());
-            return;
-        }
-
-        char[] password = passwordField.getPassword();
-        if (password.length == 0) {
-            statusLabel.setText("초기 비밀번호를 입력하세요.");
-            return;
-        }
-
-        saveButton.setEnabled(false);
-        cancelButton.setEnabled(false);
-        setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
-        statusLabel.setText("직원 등록 중...");
-
-        new SwingWorker<Void, Void>() {
-            @Override
-            protected Void doInBackground() throws SQLException {
-                try {
-                    // 로그인에서 사용하는 비밀번호 해시 메서드와 맞춰 주세요.
-                    String passwordHash = HashUtil.sha256(new String(password));
-                    employeeService.register(employee, baseSalary, username, passwordHash);
-                    return null;
-                } finally {
-                    Arrays.fill(password, '\0');
-                }
-            }
-
-            @Override
-            protected void done() {
-                try {
-                    get();
-                    saved = true;
-                    dispose();
-                } catch (InterruptedException exception) {
-                    Thread.currentThread().interrupt();
-                    statusLabel.setText("등록 결과 확인이 중단됐습니다.");
-                } catch (ExecutionException exception) {
-                    statusLabel.setText("등록에 실패했습니다. 사번·아이디 중복과 DB 설정을 확인하세요.");
                 } finally {
                     passwordField.setText("");
-                    saveButton.setEnabled(true);
-                    cancelButton.setEnabled(true);
-                    setDefaultCloseOperation(DISPOSE_ON_CLOSE);
+                    if (isDisplayable()) {
+                        saveButton.setEnabled(true);
+                        cancelButton.setEnabled(true);
+                        setDefaultCloseOperation(DISPOSE_ON_CLOSE);
+                    }
                 }
             }
         }.execute();
     }
 
-    private EmployeeDTO readForm(int employeeId) {
+    /** 공통 입력값을 검증하고 등록·수정에 사용할 DTO로 만든다. */
+    private EmployeeFormDTO readForm(Integer employeeId) {
+        String employeeNo = employeeNoField.getText().strip();
         String name = nameField.getText().strip();
-        if (name.isEmpty()) {
-            throw new IllegalArgumentException("이름을 입력하세요.");
+
+        if (employeeNo.isEmpty() || name.isEmpty()) {
+            throw new IllegalArgumentException("사번과 이름을 입력하세요.");
         }
 
         LocalDate hireDate = readDate(hireDateField);
@@ -353,33 +314,63 @@ public class EmployeeFormDialog extends JDialog {
         if (hireDate == null) {
             throw new IllegalArgumentException("입사일을 입력하세요.");
         }
-
         if (contractStart != null && contractEnd != null
                 && contractEnd.isBefore(contractStart)) {
-            throw new IllegalArgumentException("계약 종료일은 시작일 이후로 입력하세요.");
+            throw new IllegalArgumentException("계약 종료일은 시작일보다 빠를 수 없습니다.");
         }
 
-        ReferenceOption department = (ReferenceOption) departmentBox.getSelectedItem();
-        ReferenceOption position = (ReferenceOption) positionBox.getSelectedItem();
-        ReferenceOption employmentType =
-                (ReferenceOption) employmentTypeBox.getSelectedItem();
+        ReferenceOptionDTO department = (ReferenceOptionDTO) departmentBox.getSelectedItem();
+        ReferenceOptionDTO position = (ReferenceOptionDTO) positionBox.getSelectedItem();
+        ReferenceOptionDTO employment = (ReferenceOptionDTO) employmentTypeBox.getSelectedItem();
 
-        if (department == null || position == null || employmentType == null) {
-            throw new IllegalArgumentException("부서, 직급, 고용형태를 선택하세요.");
+        if (department == null || position == null || employment == null) {
+            throw new IllegalArgumentException("부서·직급·고용형태를 선택하세요.");
         }
 
-        EmployeeDTO employee = new EmployeeDTO();
-        employee.setEmployeeId(employeeId);
-        employee.setName(name);
-        employee.setPhone(optionalText(phoneField));
-        employee.setEmail(optionalText(emailField));
-        employee.setHireDate(hireDate);
-        employee.setContractStart(contractStart);
-        employee.setContractEnd(contractEnd);
-        employee.setDeptId(department.id());
-        employee.setPositionId(position.id());
-        employee.setEmploymentTypeId(employmentType.id());
-        return employee;
+        return new EmployeeFormDTO(
+                employeeId == null ? 0 : employeeId,
+                employeeNo,
+                name,
+                optionalText(phoneField),
+                optionalText(emailField),
+                hireDate,
+                contractStart,
+                contractEnd,
+                department.id(),
+                position.id(),
+                employment.id()
+        );
+    }
+
+    /** 콤보박스를 채우고, 수정하는 직원의 기존 선택값을 ID로 찾는다. */
+    private static void setOptions(
+            JComboBox<ReferenceOptionDTO> box,
+            List<ReferenceOptionDTO> options,
+            int selectedId
+    ) {
+        DefaultComboBoxModel<ReferenceOptionDTO> model = new DefaultComboBoxModel<>();
+        ReferenceOptionDTO selected = null;
+
+        for (ReferenceOptionDTO option : options) {
+            model.addElement(option);
+            if (option.id() == selectedId) {
+                selected = option;
+            }
+        }
+
+        model.setSelectedItem(selected);
+        box.setModel(model);
+    }
+
+    /** 입력값이 비어 있으면 null을 반환한다. */
+    private static String optionalText(JTextField field) {
+        String value = field.getText().strip();
+        return value.isEmpty() ? null : value;
+    }
+
+    private static LocalDate readDate(JTextField field) {
+        String value = optionalText(field);
+        return value == null ? null : LocalDate.parse(value);
     }
 
     private static void addField(JPanel panel, String label, JComponent field) {
@@ -389,37 +380,16 @@ public class EmployeeFormDialog extends JDialog {
         panel.add(field);
     }
 
-    private static void selectOption(
-            JComboBox<ReferenceOption> box, List<ReferenceOption> options, int id
-    ) {
-        DefaultComboBoxModel<ReferenceOption> model = new DefaultComboBoxModel<>();
-        ReferenceOption selected = null;
-
-        for (ReferenceOption option : options) {
-            model.addElement(option);
-            if (option.id() == id) {
-                selected = option;
-            }
-        }
-
-        box.setModel(model);
-        box.setSelectedItem(selected);
-    }
-
-    private static LocalDate readDate(JTextField field) {
-        String value = optionalText(field);
-        return value == null ? null : LocalDate.parse(value);
-    }
-
-    private static String optionalText(JTextField field) {
-        String value = field.getText().strip();
-        return value.isEmpty() ? null : value;
-    }
-
+    /** 직원 상세 정보와 콤보박스 선택지를 함께 전달한다. */
     private record FormData(
-            EmployeeDTO employee,
-            List<ReferenceOption> departments,
-            List<ReferenceOption> positions,
-            List<ReferenceOption> employmentTypes
+            EmployeeFormDTO employee,
+            List<ReferenceOptionDTO> departments,
+            List<ReferenceOptionDTO> positions,
+            List<ReferenceOptionDTO> employmentTypes
     ) {}
+
+    @FunctionalInterface
+    private interface SaveTask {
+        boolean run() throws SQLException;
+    }
 }

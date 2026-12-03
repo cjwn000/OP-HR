@@ -10,8 +10,15 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 
-public class DepartmentDAO {
+/**
+ * departments 테이블의 부서 정보를 조회·저장하는 DAO.
+ *
+ * 부서명, 설명, 활성 상태를 관리한다.
+ * 부서의 활성 상태는 is_active 컬럼에 저장한다.
+ */
 
+public class DepartmentDAO {
+    /** 활성·비활성 부서를 함께 조회하고, 활성 부서를 먼저 반환한다. */
     public List<DepartmentDTO> findAll() throws SQLException {
         String sql = """
                 SELECT dept_id, dept_name, description, is_active
@@ -37,6 +44,13 @@ public class DepartmentDAO {
 
         return departments;
     }
+
+    /**
+     * 부서를 등록하거나 수정한다.
+     *
+     * @param department 부서 정보 DTO. 부서 ID가 0이면 신규 등록한다.
+     * @throws SQLException DB 연결 또는 SQL 실행 오류
+     */
 
     public void save(DepartmentDTO department) throws SQLException {
         boolean registering = department.deptId() == 0;
@@ -66,6 +80,7 @@ public class DepartmentDAO {
         }
     }
 
+    /** 지정한 부서의 is_active를 변경한다. */
     public void setActive(int deptId, boolean active) throws SQLException {
         String sql = """
                 UPDATE departments

@@ -1,7 +1,6 @@
 
 package hr.login;
 
-import hr.admin.AdminMainFrame;
 import hr.common.HashUtil;
 import hr.common.NoSpaceFilter;
 import hr.common.Session;
@@ -10,7 +9,6 @@ import hr.user.UserMainFrame;
 
 import javax.swing.*;
 import java.awt.*;
-import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.concurrent.ExecutionException;
 import java.util.prefs.Preferences;

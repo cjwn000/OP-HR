@@ -5,9 +5,7 @@ import hr.dto.PositionPanelDTO;
 
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
-import java.awt.BorderLayout;
-import java.awt.FlowLayout;
-import java.awt.GridLayout;
+import java.awt.*;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.math.BigDecimal;
@@ -15,6 +13,9 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
 
+/**
+ * ADM-06 직급 관리 화면. 직급명, 기준 기본급, 설명을 등록·수정하고 활성 상태를 관리한다.
+ */
 public class PositionPanel extends JPanel {
 
     private final PositionPanelDAO positionDAO = new PositionPanelDAO();
@@ -43,6 +44,7 @@ public class PositionPanel extends JPanel {
 
     private boolean busy;
 
+    /** 표와 하단 작업 버튼을 배치하고 화면 이벤트를 연결한다. */
     public PositionPanel() {
         setLayout(new BorderLayout(0, 8));
         setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
@@ -80,10 +82,12 @@ public class PositionPanel extends JPanel {
         updateButtons();
     }
 
+    /** 직급 목록을 백그라운드에서 조회한다. */
     public void loadPositions() {
         runDatabaseTask("직급 목록을 불러오는 중...", positionDAO::findAll);
     }
 
+    /** 선택한 항목이 없으면 등록 폼을, 항목이 있으면 기존 값을 채운 수정 폼을 연다. */
     private void showForm(PositionPanelDTO current) {
         boolean registering = current == null;
 
@@ -143,6 +147,7 @@ public class PositionPanel extends JPanel {
         }
     }
 
+    /** 선택 입력인 기준 기본급을 DECIMAL(12,2) 범위에 맞춰 검사한다. */
     private BigDecimal parseSalary(String value) {
         if (value.isEmpty()) {
             return null;
@@ -157,6 +162,7 @@ public class PositionPanel extends JPanel {
         return new BigDecimal(value);
     }
 
+    /** 선택한 항목의 비활성화 또는 재활성화를 확인한 뒤 DB에 반영한다. */
     private void changeActiveStatus() {
         PositionPanelDTO position = selectedPosition();
         if (position == null) {
@@ -185,12 +191,14 @@ public class PositionPanel extends JPanel {
         });
     }
 
+    /** 정렬된 표의 선택 행을 모델 행으로 변환해 직급 DTO를 반환한다. */
     private PositionPanelDTO selectedPosition() {
         int viewRow = table.getSelectedRow();
         return viewRow < 0
                 ? null : positions.get(table.convertRowIndexToModel(viewRow));
     }
 
+    /** DB 작업을 백그라운드에서 실행하고 완료 후 표 또는 오류 메시지를 갱신한다. */
     private void runDatabaseTask(String message, PositionTask task) {
         if (busy) {
             return;
@@ -247,6 +255,7 @@ public class PositionPanel extends JPanel {
         }.execute();
     }
 
+    /** DB 작업 진행 여부와 선택 행에 따라 버튼 사용 가능 상태를 갱신한다. */
     private void updateButtons() {
         reloadButton.setEnabled(!busy);
         addButton.setEnabled(!busy);

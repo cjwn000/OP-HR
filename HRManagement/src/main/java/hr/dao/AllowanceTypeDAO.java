@@ -11,8 +11,16 @@ import java.sql.Types;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * allowance_types 테이블의 급여 기준 항목을 조회·저장하는 DAO.
+ *
+ * 항목명, 계산 방식, 기본 금액, 배율, 과세 여부와 활성 상태를 관리한다.
+ * 직원별 수당과 급여 상세에서 해당 항목을 참조하는지도 조회한다.
+ */
+
 public class AllowanceTypeDAO {
 
+    /** 활성·비활성 기준 항목을 함께 조회한다. */
     public List<AllowanceTypeDTO> findAll() throws SQLException {
         String sql = """
                 SELECT allowance_type_id, allowance_name, calculation_type,
@@ -43,7 +51,12 @@ public class AllowanceTypeDAO {
 
         return items;
     }
-
+    /**
+     * 급여 기준 항목을 등록하거나 수정한다.
+     *
+     * @param item 기준 항목 DTO. 항목 ID가 0이면 신규 등록한다.
+     * @throws SQLException DB 연결 또는 SQL 실행 오류
+     */
     public void save(AllowanceTypeDTO item) throws SQLException {
         boolean inserting = item.id() == 0;
 
@@ -79,6 +92,14 @@ public class AllowanceTypeDAO {
     }
 
     public record Usage(boolean employeeAllowance, boolean payrollDetail) {}
+
+    /**
+     * 기준 항목이 직원별 수당과 급여 상세에서 참조되는지 확인한다.
+     *
+     * @param id 확인할 기준 항목의 고유번호
+     * @return 두 테이블의 참조 여부를 각각 담은 결과
+     * @throws SQLException DB 연결 또는 SQL 실행 오류
+     */
 
     public Usage findUsage(int id) throws SQLException {
         String sql = """

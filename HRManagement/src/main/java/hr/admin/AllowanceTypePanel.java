@@ -5,9 +5,7 @@ import hr.dto.AllowanceTypeDTO;
 
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
-import java.awt.BorderLayout;
-import java.awt.FlowLayout;
-import java.awt.GridLayout;
+import java.awt.*;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.awt.event.MouseAdapter;
@@ -18,6 +16,9 @@ import java.util.List;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
 
+/**
+ * ADM-10 수당·공제 기준 항목 관리 화면. 계산 방식·기본 금액·배율·과세 여부를 관리하고 비활성화 전에 참조 여부를 표시한다.
+ */
 public class AllowanceTypePanel extends JPanel {
 
     private final AllowanceTypeDAO dao = new AllowanceTypeDAO();
@@ -46,6 +47,7 @@ public class AllowanceTypePanel extends JPanel {
     private final JButton editButton = new JButton("수정");
     private final JButton activeButton = new JButton("상태 변경");
 
+    /** 표와 하단 작업 버튼을 배치하고 화면 이벤트를 연결한다. */
     public AllowanceTypePanel() {
         setLayout(new BorderLayout(0, 8));
         setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
@@ -99,10 +101,12 @@ public class AllowanceTypePanel extends JPanel {
         updateButtons();
     }
 
+    /** 수당·공제 기준 항목 목록을 백그라운드에서 조회한다. */
     public void loadItems() {
         runTask("항목을 불러오는 중...", dao::findAll, this::showItems);
     }
 
+    /** 조회 결과로 표의 행과 하단의 항목 수를 갱신한다. */
     private void showItems(List<AllowanceTypeDTO> refreshed) {
         table.clearSelection();
         model.setRowCount(0);
@@ -119,6 +123,7 @@ public class AllowanceTypePanel extends JPanel {
         statusLabel.setText("전체 " + items.size() + "개 항목");
     }
 
+    /** 선택한 항목이 없으면 등록 폼을, 항목이 있으면 기존 값을 채운 수정 폼을 연다. */
     private void showForm(AllowanceTypeDTO current) {
         boolean registering = current == null;
 
@@ -199,6 +204,7 @@ public class AllowanceTypePanel extends JPanel {
         }
     }
 
+    /** 활성 항목은 직원별 수당과 급여 상세의 참조 여부를 조회한 다음 확인창을 연다. */
     private void changeActiveStatus() {
         AllowanceTypeDTO item = selectedItem();
         if (item == null) {
@@ -221,6 +227,7 @@ public class AllowanceTypePanel extends JPanel {
         }
     }
 
+    /** 관리자가 확인하면 활성 상태를 저장하고 목록을 다시 조회한다. */
     private void confirmStatusChange(
             AllowanceTypeDTO item, boolean active, String message
     ) {
@@ -239,11 +246,13 @@ public class AllowanceTypePanel extends JPanel {
         }
     }
 
+    /** 정렬된 표의 선택 행을 모델 행으로 변환해 기준 항목 DTO를 반환한다. */
     private AllowanceTypeDTO selectedItem() {
         int row = table.getSelectedRow();
         return row < 0 ? null : items.get(table.convertRowIndexToModel(row));
     }
 
+    /** DB 작업 진행 여부와 선택 행에 따라 버튼 사용 가능 상태를 갱신한다. */
     private void updateButtons() {
         AllowanceTypeDTO item = selectedItem();
 
@@ -255,6 +264,7 @@ public class AllowanceTypePanel extends JPanel {
                 : item.active() ? "비활성화" : "재활성화");
     }
 
+    /** DB 작업은 백그라운드에서 실행하고 성공 콜백은 Swing 화면 스레드에서 호출한다. */
     private <T> void runTask(String message, DatabaseTask<T> task, Consumer<T> onSuccess) {
         if (busy) {
             return;
@@ -300,10 +310,12 @@ public class AllowanceTypePanel extends JPanel {
         }.execute();
     }
 
+    /** 소수 값을 지수 표기 없이 입력란에 표시한다. null은 빈 문자열로 표시한다. */
     private static String decimalText(BigDecimal value) {
         return value == null ? "" : value.toPlainString();
     }
 
+    /** 빈 입력을 null로 처리하고 숫자는 0 이상의 소수인지 검사한다. */
     private static BigDecimal readDecimal(JTextField field, String label) {
         String text = field.getText().strip();
         if (text.isEmpty()) {
@@ -317,6 +329,7 @@ public class AllowanceTypePanel extends JPanel {
         return new BigDecimal(text);
     }
 
+    /** 레이블과 입력 컴포넌트를 폼에 추가한다. */
     private static void addField(JPanel form, String text, JComponent field) {
         JLabel label = new JLabel(text);
         label.setLabelFor(field);

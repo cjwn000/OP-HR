@@ -1,7 +1,7 @@
 package hr.admin;
 
-import hr.dao.EmployeeDAO;
 import hr.dto.EmployeeListDTO;
+import hr.dao.EmployeeListDAO;
 
 import javax.swing.*;
 import javax.swing.event.*;
@@ -16,6 +16,15 @@ import java.util.Objects;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
 
+/**
+ * ADM-02 직원 목록·검색 화면.
+ *
+ * 상단 검색창과 필터 / 중앙 직원 목록 표 / 하단 작업 버튼과 상태 표시줄.
+ * AdminMainFrame의 메뉴에서 열리며, EmployeeListDAO로 직원 목록을 조회한다.
+ * 사번·이름 입력과 필터 선택은 현재 표에 즉시 반영한다.
+ * 신규 등록 버튼, 수정 버튼, 행 더블클릭으로 ADM-03 모달을 열고
+ * 저장에 성공하면 직원 목록을 다시 조회한다.
+ */
 
 public class EmployeeListPanel extends JPanel {
 
@@ -40,7 +49,7 @@ public class EmployeeListPanel extends JPanel {
     private final JButton refreshButton = new JButton("새로고침");
     private final JButton editButton = new JButton("선택 직원 수정");
 
-    private final EmployeeDAO employeeDAO = new EmployeeDAO();
+    private final EmployeeListDAO employeeListDAO = new EmployeeListDAO();
     private final Consumer<Integer> openEmployeeForm;
     private boolean loading;
 
@@ -132,7 +141,7 @@ public class EmployeeListPanel extends JPanel {
 
         applyFilters();
     }
-
+    /** ADM-02를 열거나 새로고침할 때 직원 목록과 필터 항목을 비동기로 조회한다. */
     public void reloadEmployees() {
         if (loading) {
             return;
@@ -146,10 +155,10 @@ public class EmployeeListPanel extends JPanel {
             @Override
             protected EmployeeListData doInBackground() throws Exception {
                 return new EmployeeListData(
-                        employeeDAO.findAllForList(),
-                        employeeDAO.findActiveDepartmentNames(),
-                        employeeDAO.findActivePositionNames(),
-                        employeeDAO.findActiveEmploymentTypeNames()
+                        employeeListDAO.findAllForList(),
+                        employeeListDAO.findActiveDepartmentNames(),
+                        employeeListDAO.findActivePositionNames(),
+                        employeeListDAO.findActiveEmploymentTypeNames()
                 );
             }
 
@@ -205,7 +214,7 @@ public class EmployeeListPanel extends JPanel {
             comboBox.setSelectedItem(previousSelection);
         }
     }
-
+    /** 검색어와 네 가지 필터 조건을 현재 표에 적용하고 표시 인원수를 갱신한다. */
     private void applyFilters() {
         String keyword = searchField.getText().strip().toLowerCase(Locale.ROOT);
         Object department = departmentFilter.getSelectedItem();
@@ -258,6 +267,7 @@ public class EmployeeListPanel extends JPanel {
         };
     }
 
+    /** 정렬·필터가 적용된 표에서 선택 행을 원본 행으로 변환해 직원 ID를 찾는다. */
     private void editSelectedEmployee() {
         int viewRow = table.getSelectedRow();
         if (viewRow < 0) {
@@ -268,7 +278,7 @@ public class EmployeeListPanel extends JPanel {
         int employeeId = tableModel.getEmployee(modelRow).employeeId();
         openFormAndReload(employeeId);
     }
-
+    /** 직원 ID가 null이면 등록, ID가 있으면 수정 창을 열고 저장 성공 시 목록을 갱신한다. */
     private void openFormAndReload(Integer employeeId) {
         EmployeeFormDialog dialog = new EmployeeFormDialog(
                 SwingUtilities.getWindowAncestor(this),

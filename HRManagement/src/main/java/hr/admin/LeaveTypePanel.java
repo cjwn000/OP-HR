@@ -8,15 +8,15 @@ import javax.swing.table.DefaultTableModel;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.awt.GridLayout;
-import java.awt.event.ComponentAdapter;
-import java.awt.event.ComponentEvent;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
+import java.awt.event.*;
 import java.math.BigDecimal;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
 
+/**
+ * ADM-09 휴가 유형 관리 화면. 유형명, 유급 여부, 연간 한도와 활성 상태를 관리한다. 연간 한도가 null이면 무제한으로 표시한다.
+ */
 public class LeaveTypePanel extends JPanel {
 
     private final LeaveTypeDAO dao = new LeaveTypeDAO();
@@ -45,6 +45,7 @@ public class LeaveTypePanel extends JPanel {
     private List<LeaveTypeDTO> types = List.of();
     private boolean busy;
 
+    /** 표와 하단 작업 버튼을 배치하고 화면 이벤트를 연결한다. */
     public LeaveTypePanel() {
         setLayout(new BorderLayout(0, 8));
         setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
@@ -108,10 +109,12 @@ public class LeaveTypePanel extends JPanel {
         updateButtons();
     }
 
+    /** 휴가 유형 목록을 백그라운드에서 조회한다. */
     public void loadLeaveTypes() {
         runDatabaseTask("휴가 유형을 불러오는 중...", dao::findAll);
     }
 
+    /** 선택한 항목이 없으면 등록 폼을, 항목이 있으면 기존 값을 채운 수정 폼을 연다. */
     private void showForm(LeaveTypeDTO current) {
         boolean inserting = current == null;
         JTextField nameField = new JTextField(
@@ -163,6 +166,7 @@ public class LeaveTypePanel extends JPanel {
         }
     }
 
+    /** 선택한 항목의 비활성화 또는 재활성화를 확인한 뒤 DB에 반영한다. */
     private void changeActiveStatus() {
         LeaveTypeDTO type = selectedType();
         if (type == null) {
@@ -186,11 +190,13 @@ public class LeaveTypePanel extends JPanel {
         }
     }
 
+    /** 정렬된 표의 선택 행을 모델 행으로 변환해 휴가 유형 DTO를 반환한다. */
     private LeaveTypeDTO selectedType() {
         int row = table.getSelectedRow();
         return row < 0 ? null : types.get(table.convertRowIndexToModel(row));
     }
 
+    /** DB 작업을 백그라운드에서 실행하고 완료 후 표 또는 오류 메시지를 갱신한다. */
     private void runDatabaseTask(String message, DatabaseTask task) {
         if (busy) {
             return;
@@ -246,6 +252,7 @@ public class LeaveTypePanel extends JPanel {
         }.execute();
     }
 
+    /** DB 작업 진행 여부와 선택 행에 따라 버튼 사용 가능 상태를 갱신한다. */
     private void updateButtons() {
         LeaveTypeDTO selected = selectedType();
 
