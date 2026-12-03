@@ -116,10 +116,10 @@ public class AdminMainFrame extends JFrame {
     private void open(String id) {
         JPanel panel = screens.get(id);
 
-        if (panel instanceof ScreenPanel screen) {
-            screen.reload();
-        } else if (panel instanceof EmployeeListPanel employeeList) {
-            employeeList.reloadEmployees();
+        if (panel == null) {
+            panel = factories.get(id).get();
+            screens.put(id, panel);
+            cards.add(panel, id);
         }
 
         cardLayout.show(cards, id);
