@@ -12,9 +12,7 @@ import java.awt.event.*;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.concurrent.ExecutionException;
-import java.util.function.Consumer;
 
 /**
  * ADM-02 직원 목록·검색 화면.
@@ -50,12 +48,10 @@ public class EmployeeListPanel extends JPanel {
     private final JButton editButton = new JButton("선택 직원 수정");
 
     private final EmployeeListDAO employeeListDAO = new EmployeeListDAO();
-    private final Consumer<Integer> openEmployeeForm;
     private boolean loading;
 
     // null은 신규 등록, 직원 ID는 해당 직원의 수정 요청을 뜻합니다.
-    public EmployeeListPanel(Consumer<Integer> openEmployeeForm) {
-        this.openEmployeeForm = Objects.requireNonNull(openEmployeeForm);
+    public EmployeeListPanel() {
 
         setLayout(new BorderLayout(0, 10));
         setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));

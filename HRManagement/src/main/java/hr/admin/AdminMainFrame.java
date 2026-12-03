@@ -58,16 +58,16 @@ public class AdminMainFrame extends JFrame {
         menu(root, "ADM-01", "대시보드", () -> new DashboardPanel(this));
 
         DefaultMutableTreeNode hr = group(root, "인사관리");
-        menu(hr, "ADM-02", "직원 목록", null);
+        menu(hr, "ADM-02", "직원 목록", EmployeeListPanel::new);
         menu(hr, "ADM-04", "계정·권한", AccountManagePanel::new);
 
         DefaultMutableTreeNode master = group(root, "기준정보");
-        menu(master, "ADM-05", "부서", null);
-        menu(master, "ADM-06", "직급", null);
+        menu(master, "ADM-05", "부서", DepartmentPanel::new);
+        menu(master, "ADM-06", "직급", PositionPanel::new);
         menu(master, "ADM-07", "고용형태", null);
         menu(master, "ADM-08", "근무표", null);
-        menu(master, "ADM-09", "휴가 유형", null);
-        menu(master, "ADM-10", "수당·공제 항목", null);
+        menu(master, "ADM-09", "휴가 유형", LeaveTypePanel::new);
+        menu(master, "ADM-10", "수당·공제 항목", AllowanceTypePanel::new);
 
         DefaultMutableTreeNode attend = group(root, "근태·휴가");
         menu(attend, "ADM-11", "근태 기록", AttendanceManagePanel::new);
@@ -116,10 +116,10 @@ public class AdminMainFrame extends JFrame {
     private void open(String id) {
         JPanel panel = screens.get(id);
 
-        if (panel == null) {
-            panel = factories.get(id).get();
-            screens.put(id, panel);
-            cards.add(panel, id);
+        if (panel instanceof ScreenPanel screen) {
+            screen.reload();
+        } else if (panel instanceof EmployeeListPanel employeeList) {
+            employeeList.reloadEmployees();
         }
 
         cardLayout.show(cards, id);
