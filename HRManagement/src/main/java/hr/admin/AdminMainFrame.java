@@ -64,8 +64,8 @@ public class AdminMainFrame extends JFrame {
         DefaultMutableTreeNode master = group(root, "기준정보");
         menu(master, "ADM-05", "부서", DepartmentPanel::new);
         menu(master, "ADM-06", "직급", PositionPanel::new);
-        menu(master, "ADM-07", "고용형태", null);
-        menu(master, "ADM-08", "근무표", null);
+        menu(master, "ADM-07", "고용형태", EmploymentTypePanel::new);
+        menu(master, "ADM-08", "근무표", WorkSchedulePanel::new);
         menu(master, "ADM-09", "휴가 유형", LeaveTypePanel::new);
         menu(master, "ADM-10", "수당·공제 항목", AllowanceTypePanel::new);
 
@@ -74,7 +74,7 @@ public class AdminMainFrame extends JFrame {
         menu(attend, "ADM-12", "휴가 승인", null);
 
         DefaultMutableTreeNode pay = group(root, "급여");
-        menu(pay, "ADM-13", "기본급 이력", null);
+        menu(pay, "ADM-13", "기본급 이력", SalaryHistoryPanel::new);
         menu(pay, "ADM-14", "직원별 수당", EmployeeAllowancePanel::new);
         menu(pay, "ADM-15", "급여 산정·확정", PayrollPanel::new);
 
