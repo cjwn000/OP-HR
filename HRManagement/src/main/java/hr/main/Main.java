@@ -1,4 +1,4 @@
-adpackage hr.main;
+package hr.main;
 
 import hr.login.LoginFrame;
 
