@@ -319,7 +319,7 @@ public class LeaveDAO {
     }
 
     private int requireEmployee() {
-        if (!(Session.role != null)) throw new SecurityException("로그인이 필요합니다.");
+        if (Session.role == null) throw new SecurityException("로그인이 필요합니다.");
         return Session.employeeId;
     }
 

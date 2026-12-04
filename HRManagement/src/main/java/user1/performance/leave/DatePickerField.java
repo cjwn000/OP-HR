@@ -41,7 +41,7 @@ import java.util.function.Consumer;
  *   start.setMinDate(LocalDate.now());
  *   start.addDateListener(d -> System.out.println(d));
  */
-public class DataPickerField extends JPanel {
+public class DatePickerField extends JPanel {
 
     private static final Color SELECTED_BG = new Color(0x1565C0);
     private static final Color SUNDAY = new Color(0xC62828);
@@ -62,7 +62,7 @@ public class DataPickerField extends JPanel {
     private YearMonth shownMonth;
     private boolean updatingCombos;
 
-    public DataPickerField(LocalDate initial) {
+    public DatePickerField(LocalDate initial) {
         super(new BorderLayout(4, 0));
         this.date = initial;
         this.shownMonth = YearMonth.from(initial);

@@ -44,8 +44,8 @@ public class LeaveRequestPanel extends JPanel {
     private final LeaveDAO dao = new LeaveDAO();
 
     private final JComboBox<LeaveType> typeCombo = new JComboBox<>();
-    private final DataPickerField startPicker = new DataPickerField(LocalDate.now());
-    private final DataPickerField endPicker = new DataPickerField(LocalDate.now());
+    private final DatePickerField startPicker = new DatePickerField(LocalDate.now());
+    private final DatePickerField endPicker = new DatePickerField(LocalDate.now());
     private final JLabel daysLabel = new JLabel("1일");
     private final JLabel remainLabel = new JLabel("-");
     private final JTextArea reasonArea = new JTextArea(5, 24);
