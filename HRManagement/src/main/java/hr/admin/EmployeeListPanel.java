@@ -136,6 +136,15 @@ public class EmployeeListPanel extends JPanel {
         });
 
         applyFilters();
+
+        addHierarchyListener(event -> {
+            if ((event.getChangeFlags()
+                    & java.awt.event.HierarchyEvent.SHOWING_CHANGED) != 0
+                    && isShowing()) {
+                reloadEmployees();
+            }
+        });
+
     }
     /** ADM-02를 열거나 새로고침할 때 직원 목록과 필터 항목을 비동기로 조회한다. */
     public void reloadEmployees() {
