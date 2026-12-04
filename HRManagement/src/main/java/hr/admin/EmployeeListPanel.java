@@ -48,7 +48,11 @@ public class EmployeeListPanel extends JPanel {
     private final JButton editButton = new JButton("선택 직원 수정");
 
     private final EmployeeListDAO employeeListDAO = new EmployeeListDAO();
+    private final EmployeeService employeeService = new EmployeeService();
+    private final JButton resignButton = new JButton("퇴사 처리");
+    private final JButton addButton = new JButton("신규 등록");
     private boolean loading;
+    private boolean resigning;
 
     // null은 신규 등록, 직원 ID는 해당 직원의 수정 요청을 뜻합니다.
     public EmployeeListPanel() {
@@ -82,7 +86,6 @@ public class EmployeeListPanel extends JPanel {
         table.setRowHeight(25);
         add(new JScrollPane(table), BorderLayout.CENTER);
 
-        JButton addButton = new JButton("신규 등록");
         addButton.addActionListener(event -> openFormAndReload(null));
 
         editButton.setEnabled(false);
@@ -93,6 +96,8 @@ public class EmployeeListPanel extends JPanel {
         buttons.add(refreshButton);
         buttons.add(addButton);
         buttons.add(editButton);
+        buttons.add(resignButton);
+        resignButton.addActionListener(event -> resignSelectedEmployee());
 
         JPanel footer = new JPanel(new BorderLayout());
         footer.add(countLabel, BorderLayout.WEST);
@@ -122,7 +127,7 @@ public class EmployeeListPanel extends JPanel {
         });
 
         table.getSelectionModel().addListSelectionListener(event ->
-                editButton.setEnabled(table.getSelectedRow() >= 0));
+                updateActionButtons());
 
         table.addMouseListener(new MouseAdapter() {
             @Override
@@ -136,24 +141,25 @@ public class EmployeeListPanel extends JPanel {
         });
 
         applyFilters();
+        updateActionButtons();
 
+        // 화면이 표시될 때 목록을 자동으로 불러온다.
         addHierarchyListener(event -> {
-            if ((event.getChangeFlags()
-                    & java.awt.event.HierarchyEvent.SHOWING_CHANGED) != 0
+            if ((event.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0
                     && isShowing()) {
                 reloadEmployees();
             }
         });
-
     }
+
     /** ADM-02를 열거나 새로고침할 때 직원 목록과 필터 항목을 비동기로 조회한다. */
     public void reloadEmployees() {
-        if (loading) {
+        if (loading || resigning) {
             return;
         }
 
         loading = true;
-        refreshButton.setEnabled(false);
+        updateActionButtons();
         countLabel.setText("직원 목록을 불러오는 중...");
 
         new SwingWorker<EmployeeListData, Void>() {
@@ -201,7 +207,7 @@ public class EmployeeListPanel extends JPanel {
                     );
                 } finally {
                     loading = false;
-                    refreshButton.setEnabled(true);
+                    updateActionButtons();
                 }
             }
         }.execute();
@@ -245,7 +251,7 @@ public class EmployeeListPanel extends JPanel {
             }
         });
 
-        if (!loading) {
+        if (!loading && !resigning) {
             countLabel.setText("표시 " + table.getRowCount()
                     + "명 / 전체 " + tableModel.getRowCount() + "명");
         }
@@ -284,7 +290,79 @@ public class EmployeeListPanel extends JPanel {
         openFormAndReload(employeeId);
     }
     /** 직원 ID가 null이면 등록, ID가 있으면 수정 창을 열고 저장 성공 시 목록을 갱신한다. */
+    private EmployeeListDTO selectedEmployee() {
+        int row = table.getSelectedRow();
+        return row < 0 ? null : tableModel.getEmployee(table.convertRowIndexToModel(row));
+    }
+
+    private void updateActionButtons() {
+        EmployeeListDTO employee = selectedEmployee();
+        boolean available = !loading && !resigning;
+        refreshButton.setEnabled(available);
+        addButton.setEnabled(available);
+        editButton.setEnabled(available && employee != null);
+        resignButton.setEnabled(available && employee != null
+                && ("ACTIVE".equals(employee.status()) || "ON_LEAVE".equals(employee.status())));
+    }
+
+    /** 선택한 직원의 퇴사를 확인하고, 서비스 처리 결과를 목록에 반영한다. */
+    private void resignSelectedEmployee() {
+        if (!resignButton.isEnabled()) {
+            return;
+        }
+
+        EmployeeListDTO employee = selectedEmployee();
+        int choice = JOptionPane.showConfirmDialog(
+                this,
+                employee.name() + " (" + employee.employeeNo() + ") 직원을 퇴사 처리할까요?\n"
+                        + "계정이 비활성화되고 대기 중인 휴가 신청이 취소됩니다.",
+                "퇴사 처리 확인", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE
+        );
+        if (choice != JOptionPane.YES_OPTION) {
+            return;
+        }
+
+        resigning = true;
+        updateActionButtons();
+        countLabel.setText("퇴사 처리 중...");
+
+        new SwingWorker<Boolean, Void>() {
+            @Override
+            protected Boolean doInBackground() throws java.sql.SQLException {
+                return employeeService.resign(employee.employeeId());
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    if (!get()) {
+                        JOptionPane.showMessageDialog(
+                                EmployeeListPanel.this, "이미 처리됐거나 퇴사 처리할 수 없는 직원입니다."
+                        );
+                    }
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                    JOptionPane.showMessageDialog(
+                            EmployeeListPanel.this, "퇴사 처리 결과 확인이 중단됐습니다."
+                    );
+                } catch (ExecutionException exception) {
+                    JOptionPane.showMessageDialog(
+                            EmployeeListPanel.this, "퇴사 처리 중 오류가 발생했습니다.",
+                            "퇴사 처리 오류", JOptionPane.ERROR_MESSAGE
+                    );
+                } finally {
+                    resigning = false;
+                    reloadEmployees();
+                }
+            }
+        }.execute();
+    }
+
     private void openFormAndReload(Integer employeeId) {
+        if (loading || resigning) {
+            return;
+        }
+
         EmployeeFormDialog dialog = new EmployeeFormDialog(
                 SwingUtilities.getWindowAncestor(this),
                 employeeId

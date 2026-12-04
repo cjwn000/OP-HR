@@ -2,6 +2,7 @@ package hr.admin;
 
 import hr.db.DBConnection;
 import hr.dto.EmployeeDTO;
+import hr.dao.EmployeeResignationDAO;
 
 import java.math.BigDecimal;
 import java.sql.Connection;
@@ -116,6 +117,29 @@ public class EmployeeService {
             ps.setString(2, username);
             ps.setString(3, passwordHash);
             ps.executeUpdate();
+        }
+    }
+    /**
+     * 퇴사에 필요한 변경을 한 트랜잭션으로 처리한다.
+     * 모든 변경이 성공하면 커밋하고, 오류가 발생하면 롤백한다.
+     */
+    public boolean resign(int employeeId) throws SQLException {
+        try (Connection conn = DBConnection.getConnection()) {
+            conn.setAutoCommit(false);
+
+            try {
+                boolean resigned = new EmployeeResignationDAO()
+                        .applyResignation(conn, employeeId);
+                conn.commit();
+                return resigned;
+            } catch (SQLException | RuntimeException exception) {
+                try {
+                    conn.rollback();
+                } catch (SQLException rollbackException) {
+                    exception.addSuppressed(rollbackException);
+                }
+                throw exception;
+            }
         }
     }
 }
