@@ -71,7 +71,8 @@ public class AdminMainFrame extends JFrame {
 
         DefaultMutableTreeNode attend = group(root, "근태·휴가");
         menu(attend, "ADM-11", "근태 기록", AttendanceManagePanel::new);
-        menu(attend, "ADM-12", "휴가 승인", null);
+        menu(attend, "ADM-12", "휴가 승인",
+                () -> new LeaveApprovalPanel(Session.employeeId));
 
         DefaultMutableTreeNode pay = group(root, "급여");
         menu(pay, "ADM-13", "기본급 이력", SalaryHistoryPanel::new);
