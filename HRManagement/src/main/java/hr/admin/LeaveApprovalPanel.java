@@ -1,6 +1,7 @@
 package hr.admin;
 
 import hr.dto.LeaveApprovalDTO;
+import hr.dto.LeaveApprovalHistoryDTO;
 
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
@@ -8,6 +9,7 @@ import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.awt.event.HierarchyEvent;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
@@ -16,15 +18,17 @@ import java.util.function.Consumer;
 /**
  * ADM-12 휴가 승인 화면.
  *
- * 승인 대기 중인 휴가 신청의 직원명, 유형, 기간, 사유를 표시한다.
- * 관리자가 선택한 신청의 승인·반려를 서비스에 요청한다.
+ * 승인 대기 탭에서 신청을 승인하거나 반려한다.
+ * 승인·반려 내역 탭에서 처리 결과, 처리자, 처리 시각을 조회한다.
  */
 public class LeaveApprovalPanel extends JPanel {
 
     private final LeaveApprovalService service = new LeaveApprovalService();
     private final int approverId;
 
-    private final DefaultTableModel model = new DefaultTableModel(
+    private final JTabbedPane tabs = new JTabbedPane();
+
+    private final DefaultTableModel pendingModel = new DefaultTableModel(
             new String[]{"직원 이름", "휴가 유형", "시작일", "종료일", "신청 사유"}, 0
     ) {
         @Override
@@ -34,18 +38,38 @@ public class LeaveApprovalPanel extends JPanel {
 
         @Override
         public Class<?> getColumnClass(int column) {
-            // 시작일과 종료일은 날짜 기준으로 정렬한다.
             return column == 2 || column == 3 ? LocalDate.class : String.class;
         }
     };
 
-    private final JTable table = new JTable(model);
+    private final DefaultTableModel historyModel = new DefaultTableModel(
+            new String[]{
+                    "직원 이름", "휴가 유형", "시작일", "종료일",
+                    "신청 사유", "처리 결과", "처리자", "처리 시각"
+            }, 0
+    ) {
+        @Override
+        public boolean isCellEditable(int row, int column) {
+            return false;
+        }
+
+        @Override
+        public Class<?> getColumnClass(int column) {
+            return switch (column) {
+                case 2, 3 -> LocalDate.class;
+                case 7 -> LocalDateTime.class;
+                default -> String.class;
+            };
+        }
+    };
+
+    private final JTable pendingTable = new JTable(pendingModel);
     private final JButton refreshButton = new JButton("새로고침");
     private final JButton approveButton = new JButton("승인");
     private final JButton rejectButton = new JButton("반려");
     private final JLabel statusLabel = new JLabel(" ");
 
-    private List<LeaveApprovalDTO> requests = List.of();
+    private List<LeaveApprovalDTO> pendingRequests = List.of();
     private boolean busy;
 
     /**
@@ -59,10 +83,17 @@ public class LeaveApprovalPanel extends JPanel {
         setLayout(new BorderLayout(0, 8));
         setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
 
-        table.setAutoCreateRowSorter(true);
-        table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        table.setFillsViewportHeight(true);
-        add(new JScrollPane(table), BorderLayout.CENTER);
+        pendingTable.setAutoCreateRowSorter(true);
+        pendingTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        pendingTable.setFillsViewportHeight(true);
+
+        JTable historyTable = new JTable(historyModel);
+        historyTable.setAutoCreateRowSorter(true);
+        historyTable.setFillsViewportHeight(true);
+
+        tabs.addTab("승인 대기", new JScrollPane(pendingTable));
+        tabs.addTab("승인·반려 내역", new JScrollPane(historyTable));
+        add(tabs, BorderLayout.CENTER);
 
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT));
         buttons.add(refreshButton);
@@ -77,9 +108,10 @@ public class LeaveApprovalPanel extends JPanel {
         refreshButton.addActionListener(event -> reload());
         approveButton.addActionListener(event -> decide(true));
         rejectButton.addActionListener(event -> decide(false));
-        table.getSelectionModel().addListSelectionListener(event -> updateButtons());
+        pendingTable.getSelectionModel().addListSelectionListener(event -> updateButtons());
+        tabs.addChangeListener(event -> reload());
 
-        // 관리자 메뉴에서 화면이 표시되면 대기 목록을 자동으로 조회한다.
+        // 관리자 메뉴에서 화면을 열면 현재 선택된 탭을 조회한다.
         addHierarchyListener(event -> {
             if ((event.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0
                     && isShowing()) {
@@ -90,24 +122,33 @@ public class LeaveApprovalPanel extends JPanel {
         updateButtons();
     }
 
-    /** 서비스에서 승인 대기 목록을 조회해 표와 건수를 갱신한다. */
+    /** 현재 탭에 해당하는 데이터를 조회한다. */
     public void reload() {
-        runTask(
-                "휴가 신청을 불러오는 중...",
-                "휴가 신청 목록을 불러오지 못했습니다.",
-                service::findPending,
-                this::showRequests
-        );
+        if (tabs.getSelectedIndex() == 0) {
+            runTask(
+                    "휴가 신청을 불러오는 중...",
+                    "휴가 신청 목록을 불러오지 못했습니다.",
+                    service::findPending,
+                    this::showPending
+            );
+        } else {
+            runTask(
+                    "처리 내역을 불러오는 중...",
+                    "처리 내역을 불러오지 못했습니다.",
+                    service::findHistory,
+                    this::showHistory
+            );
+        }
     }
 
-    /** 조회한 신청을 표의 각 행에 표시한다. */
-    private void showRequests(List<LeaveApprovalDTO> loaded) {
-        table.clearSelection();
-        model.setRowCount(0);
-        requests = loaded;
+    /** 대기 신청을 표에 표시하고 선택 행에서 사용할 원본 목록을 보관한다. */
+    private void showPending(List<LeaveApprovalDTO> requests) {
+        pendingTable.clearSelection();
+        pendingModel.setRowCount(0);
+        pendingRequests = requests;
 
-        for (LeaveApprovalDTO request : requests) {
-            model.addRow(new Object[]{
+        for (LeaveApprovalDTO request : pendingRequests) {
+            pendingModel.addRow(new Object[]{
                     request.employeeName(),
                     request.leaveName(),
                     request.startDate(),
@@ -116,19 +157,39 @@ public class LeaveApprovalPanel extends JPanel {
             });
         }
 
-        statusLabel.setText("승인 대기 " + requests.size() + "건");
+        statusLabel.setText("승인 대기 " + pendingRequests.size() + "건");
     }
 
-    /** 선택한 신청의 승인·반려 여부를 확인하고 서비스에 처리를 요청한다. */
+    /** 승인 및 반려 결과를 조회 전용 표에 표시한다. */
+    private void showHistory(List<LeaveApprovalHistoryDTO> history) {
+        historyModel.setRowCount(0);
+
+        for (LeaveApprovalHistoryDTO request : history) {
+            historyModel.addRow(new Object[]{
+                    request.employeeName(),
+                    request.leaveName(),
+                    request.startDate(),
+                    request.endDate(),
+                    request.reason(),
+                    "APPROVED".equals(request.status()) ? "승인" : "반려",
+                    request.approverName(),
+                    request.processedAt()
+            });
+        }
+
+        statusLabel.setText("승인·반려 내역 " + history.size() + "건");
+    }
+
+    /** 선택한 신청의 처리 여부를 확인하고 서비스에 승인 또는 반려를 요청한다. */
     private void decide(boolean approve) {
-        int viewRow = table.getSelectedRow();
-        if (busy || viewRow < 0) {
+        int viewRow = pendingTable.getSelectedRow();
+        if (busy || tabs.getSelectedIndex() != 0 || viewRow < 0) {
             return;
         }
 
-        // 정렬 후에도 선택한 행의 실제 신청 ID를 사용한다.
-        int modelRow = table.convertRowIndexToModel(viewRow);
-        LeaveApprovalDTO request = requests.get(modelRow);
+        // 정렬한 뒤에도 선택한 신청의 실제 ID로 처리한다.
+        int modelRow = pendingTable.convertRowIndexToModel(viewRow);
+        LeaveApprovalDTO request = pendingRequests.get(modelRow);
 
         String action = approve ? "승인" : "반려";
         String message = request.employeeName() + "님의 " + request.leaveName()
@@ -138,7 +199,6 @@ public class LeaveApprovalPanel extends JPanel {
         int choice = JOptionPane.showConfirmDialog(
                 this, message, "휴가 " + action, JOptionPane.YES_NO_OPTION
         );
-
         if (choice != JOptionPane.YES_OPTION) {
             return;
         }
@@ -158,7 +218,7 @@ public class LeaveApprovalPanel extends JPanel {
         );
     }
 
-    /** DB 작업을 백그라운드에서 실행하고 결과를 Swing 화면에 반영한다. */
+    /** DB 작업은 백그라운드에서 실행하고, 결과는 Swing 화면 스레드에서 반영한다. */
     private <T> void runTask(
             String progressMessage,
             String failureMessage,
@@ -182,7 +242,6 @@ public class LeaveApprovalPanel extends JPanel {
             @Override
             protected void done() {
                 T result;
-
                 try {
                     result = get();
                 } catch (InterruptedException exception) {
@@ -199,7 +258,6 @@ public class LeaveApprovalPanel extends JPanel {
                     );
                     return;
                 } finally {
-                    // 승인·반려 성공 후 목록 조회를 다시 시작할 수 있게 한다.
                     busy = false;
                     updateButtons();
                 }
@@ -209,9 +267,13 @@ public class LeaveApprovalPanel extends JPanel {
         }.execute();
     }
 
-    /** 신청을 선택했고 DB 작업 중이 아닐 때 승인·반려 버튼을 활성화한다. */
+    /** 대기 탭에서 신청을 선택했을 때 승인·반려 버튼을 활성화한다. */
     private void updateButtons() {
-        boolean canDecide = !busy && table.getSelectedRow() >= 0;
+        boolean canDecide = !busy
+                && tabs.getSelectedIndex() == 0
+                && pendingTable.getSelectedRow() >= 0;
+
+        tabs.setEnabled(!busy);
         refreshButton.setEnabled(!busy);
         approveButton.setEnabled(canDecide);
         rejectButton.setEnabled(canDecide);

@@ -2,6 +2,8 @@ package hr.dao;
 
 import hr.db.DBConnection;
 import hr.dto.LeaveApprovalDTO;
+import hr.dto.LeaveApprovalHistoryDTO;
+import java.time.LocalDateTime;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -80,5 +82,41 @@ public class LeaveApprovalDAO {
             ps.setInt(1, leaveId);
             ps.executeUpdate();
         }
+
+    }
+    /** 승인·반려가 완료된 신청을 최근 처리순으로 조회한다. */
+    public List<LeaveApprovalHistoryDTO> findHistory() throws SQLException {
+        String sql = """
+            SELECT e.name AS employee_name, t.leave_name,
+                   r.start_date, r.end_date, r.reason, r.status,
+                   a.name AS approver_name, r.processed_at
+            FROM leave_requests r
+            JOIN employees e ON e.employee_id = r.employee_id
+            JOIN leave_types t ON t.leave_type_id = r.leave_type_id
+            LEFT JOIN employees a ON a.employee_id = r.approver_id
+            WHERE r.status IN ('APPROVED', 'REJECTED')
+            ORDER BY r.processed_at DESC, r.leave_id DESC
+            """;
+
+        List<LeaveApprovalHistoryDTO> history = new ArrayList<>();
+
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                history.add(new LeaveApprovalHistoryDTO(
+                        rs.getString("employee_name"),
+                        rs.getString("leave_name"),
+                        rs.getObject("start_date", LocalDate.class),
+                        rs.getObject("end_date", LocalDate.class),
+                        rs.getString("reason"),
+                        rs.getString("status"),
+                        rs.getString("approver_name"),
+                        rs.getObject("processed_at", LocalDateTime.class)
+                ));
+            }
+        }
+
+        return history;
     }
 }

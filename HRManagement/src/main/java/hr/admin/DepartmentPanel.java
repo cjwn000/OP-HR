@@ -8,8 +8,7 @@ import javax.swing.table.DefaultTableModel;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.awt.GridLayout;
-import java.awt.event.ComponentAdapter;
-import java.awt.event.ComponentEvent;
+import java.awt.event.HierarchyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.sql.SQLException;
@@ -19,9 +18,8 @@ import java.util.concurrent.ExecutionException;
 /**
  * ADM-05 부서 관리 화면.
  *
- * 부서명, 설명, 활성 상태를 표에 표시한다.
- * 신규 등록과 수정은 입력 창에서 처리하며,
- * DB 작업이 끝나면 부서 목록을 다시 조회한다.
+ * 부서 목록을 표시하고 등록·수정·활성 상태 변경을 처리한다.
+ * DB 작업은 백그라운드에서 실행하고 완료 후 목록을 갱신한다.
  */
 public class DepartmentPanel extends JPanel {
 
@@ -68,9 +66,9 @@ public class DepartmentPanel extends JPanel {
         refreshButton.addActionListener(event -> loadDepartments());
         addButton.addActionListener(event -> showForm(null));
         editButton.addActionListener(event -> {
-            DepartmentDTO selected = selectedDepartment();
-            if (selected != null) {
-                showForm(selected);
+            DepartmentDTO department = selectedDepartment();
+            if (department != null) {
+                showForm(department);
             }
         });
         activeButton.addActionListener(event -> changeActiveStatus());
@@ -89,10 +87,10 @@ public class DepartmentPanel extends JPanel {
             }
         });
 
-        // AdminMainFrame에서 부서 카드가 표시될 때 목록을 조회한다.
-        addComponentListener(new ComponentAdapter() {
-            @Override
-            public void componentShown(ComponentEvent event) {
+        // 관리자 메뉴에서 부서 화면이 표시되면 목록을 자동으로 조회한다.
+        addHierarchyListener(event -> {
+            if ((event.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0
+                    && isShowing()) {
                 loadDepartments();
             }
         });
@@ -100,7 +98,7 @@ public class DepartmentPanel extends JPanel {
         updateButtons();
     }
 
-    /** DB에 저장된 전체 부서 목록을 조회한다. */
+    /** DB에 저장된 전체 부서를 조회한다. */
     public void loadDepartments() {
         runTask("부서 목록을 불러오는 중...", dao::findAll);
     }
@@ -154,36 +152,38 @@ public class DepartmentPanel extends JPanel {
         }
     }
 
-    /** 선택한 부서의 활성 상태를 확인 후 변경한다. */
+    /** 상태 변경을 확인한 뒤 DAO에 저장을 요청한다. */
     private void changeActiveStatus() {
         DepartmentDTO department = selectedDepartment();
         if (department == null) {
             return;
         }
 
-        boolean active = !department.active();
-        String action = active ? "재활성화" : "비활성화";
-        String message = "'" + department.deptName() + "' 부서를 " + action + "할까요?";
+        boolean activate = !department.active();
+        String action = activate ? "재활성화" : "비활성화";
 
         int choice = JOptionPane.showConfirmDialog(
-                this, message, "부서 상태 변경", JOptionPane.YES_NO_OPTION
+                this,
+                "'" + department.deptName() + "' 부서를 " + action + "할까요?",
+                "부서 상태 변경",
+                JOptionPane.YES_NO_OPTION
         );
 
         if (choice == JOptionPane.YES_OPTION) {
             runTask("부서 상태를 변경하는 중...", () -> {
-                dao.setActive(department.deptId(), active);
+                dao.setActive(department.deptId(), activate);
                 return dao.findAll();
             });
         }
     }
 
-    /** 정렬된 표의 선택 행을 모델 행으로 변환해 부서 정보를 찾는다. */
+    /** 정렬된 표의 선택 행을 원본 모델 행으로 변환한다. */
     private DepartmentDTO selectedDepartment() {
         int row = table.getSelectedRow();
         return row < 0 ? null : departments.get(table.convertRowIndexToModel(row));
     }
 
-    /** DB 작업은 백그라운드에서 실행하고, 완료되면 표와 상태 표시를 갱신한다. */
+    /** 조회와 저장을 백그라운드에서 처리하고 결과를 표에 반영한다. */
     private void runTask(String message, DepartmentTask task) {
         if (busy) {
             return;
@@ -202,35 +202,12 @@ public class DepartmentPanel extends JPanel {
             @Override
             protected void done() {
                 try {
-                    List<DepartmentDTO> refreshed = get();
-
-                    table.clearSelection();
-                    model.setRowCount(0);
-                    departments = refreshed;
-
-                    for (DepartmentDTO department : departments) {
-                        model.addRow(new Object[]{
-                                department.deptName(),
-                                department.description(),
-                                department.active() ? "활성" : "비활성"
-                        });
-                    }
-
-                    statusLabel.setText("전체 " + departments.size() + "개 부서");
+                    showDepartments(get());
                 } catch (InterruptedException exception) {
                     Thread.currentThread().interrupt();
                     statusLabel.setText("작업 결과 확인이 중단됐습니다.");
                 } catch (ExecutionException exception) {
-                    String detail = exception.getCause() instanceof SQLException sql
-                            && sql.getErrorCode() == 1062
-                            ? "이미 등록된 부서명입니다."
-                            : "DB 작업 결과를 확인하지 못했습니다. 새로고침해 주세요.";
-
-                    statusLabel.setText(detail);
-                    JOptionPane.showMessageDialog(
-                            DepartmentPanel.this, detail,
-                            "부서 관리 오류", JOptionPane.ERROR_MESSAGE
-                    );
+                    showError(exception.getCause());
                 } finally {
                     busy = false;
                     updateButtons();
@@ -239,7 +216,40 @@ public class DepartmentPanel extends JPanel {
         }.execute();
     }
 
-    /** DB 작업 중에는 버튼을 잠그고, 행을 선택하면 수정과 상태 변경을 활성화한다. */
+    private void showDepartments(List<DepartmentDTO> refreshed) {
+        table.clearSelection();
+        model.setRowCount(0);
+        departments = refreshed;
+
+        for (DepartmentDTO department : departments) {
+            model.addRow(new Object[]{
+                    department.deptName(),
+                    department.description(),
+                    department.active() ? "활성" : "비활성"
+            });
+        }
+
+        statusLabel.setText("전체 " + departments.size() + "개 부서");
+    }
+
+    /** 비활성화가 차단됐거나 부서명이 중복됐을 때 이유를 표시한다. */
+    private void showError(Throwable cause) {
+        String detail = "DB 작업 결과를 확인하지 못했습니다. 새로고침해 주세요.";
+        int messageType = JOptionPane.ERROR_MESSAGE;
+
+        if (cause instanceof SQLException sql) {
+            if ("45000".equals(sql.getSQLState()) && sql.getErrorCode() == 0) {
+                detail = sql.getMessage();
+                messageType = JOptionPane.WARNING_MESSAGE;
+            } else if (sql.getErrorCode() == 1062) {
+                detail = "이미 등록된 부서명입니다.";
+            }
+        }
+
+        statusLabel.setText(detail);
+        JOptionPane.showMessageDialog(this, detail, "부서 관리", messageType);
+    }
+
     private void updateButtons() {
         DepartmentDTO selected = selectedDepartment();
         refreshButton.setEnabled(!busy);

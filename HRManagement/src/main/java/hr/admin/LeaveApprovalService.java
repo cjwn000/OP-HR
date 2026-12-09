@@ -3,6 +3,7 @@ package hr.admin;
 import hr.dao.LeaveApprovalDAO;
 import hr.db.DBConnection;
 import hr.dto.LeaveApprovalDTO;
+import hr.dto.LeaveApprovalHistoryDTO;
 
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -15,6 +16,9 @@ public class LeaveApprovalService {
 
     public List<LeaveApprovalDTO> findPending() throws SQLException {
         return dao.findPending();
+    }
+    public List<LeaveApprovalHistoryDTO> findHistory() throws SQLException {
+        return dao.findHistory();
     }
 
     /**

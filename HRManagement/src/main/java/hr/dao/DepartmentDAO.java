@@ -10,28 +10,21 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * departments 테이블의 부서 정보를 조회·저장하는 DAO.
- *
- * 부서명, 설명, 활성 상태를 관리한다.
- * 부서의 활성 상태는 is_active 컬럼에 저장한다.
- */
-
+/** 부서 정보를 조회·저장하고 활성 상태를 관리한다. */
 public class DepartmentDAO {
-    /** 활성·비활성 부서를 함께 조회하고, 활성 부서를 먼저 반환한다. */
+
+    /** 활성 부서를 먼저 표시하고, 같은 상태에서는 부서명순으로 정렬한다. */
     public List<DepartmentDTO> findAll() throws SQLException {
         String sql = """
                 SELECT dept_id, dept_name, description, is_active
                 FROM departments
                 ORDER BY is_active DESC, dept_name
                 """;
-
         List<DepartmentDTO> departments = new ArrayList<>();
 
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql);
              ResultSet rs = ps.executeQuery()) {
-
             while (rs.next()) {
                 departments.add(new DepartmentDTO(
                         rs.getInt("dept_id"),
@@ -45,16 +38,9 @@ public class DepartmentDAO {
         return departments;
     }
 
-    /**
-     * 부서를 등록하거나 수정한다.
-     *
-     * @param department 부서 정보 DTO. 부서 ID가 0이면 신규 등록한다.
-     * @throws SQLException DB 연결 또는 SQL 실행 오류
-     */
-
+    /** ID가 0이면 활성 부서로 등록하고, 기존 ID가 있으면 이름과 설명을 수정한다. */
     public void save(DepartmentDTO department) throws SQLException {
         boolean registering = department.deptId() == 0;
-
         String sql = registering
                 ? """
                   INSERT INTO departments (dept_name, description, is_active)
@@ -68,7 +54,6 @@ public class DepartmentDAO {
 
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
-
             ps.setString(1, department.deptName());
             ps.setString(2, department.description());
 
@@ -80,20 +65,47 @@ public class DepartmentDAO {
         }
     }
 
-    /** 지정한 부서의 is_active를 변경한다. */
+    /** 재활성화는 바로 처리하고, 비활성화에는 소속 직원 조건을 적용한다. */
     public void setActive(int deptId, boolean active) throws SQLException {
+        if (!active) {
+            if (!deactivateIfUnused(deptId)) {
+                throw new SQLException(
+                        "재직·휴직 직원이 있거나 부서 상태가 이미 변경되어 비활성화할 수 없습니다.",
+                        "45000"
+                );
+            }
+            return;
+        }
+
+        String sql = "UPDATE departments SET is_active = TRUE WHERE dept_id = ?";
+
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, deptId);
+            ps.executeUpdate();
+        }
+    }
+
+    /** 소속 재직·휴직 직원이 없는 활성 부서만 비활성화한다. */
+    public boolean deactivateIfUnused(int deptId) throws SQLException {
         String sql = """
                 UPDATE departments
-                SET is_active = ?
+                SET is_active = FALSE
                 WHERE dept_id = ?
+                  AND is_active = TRUE
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM employees
+                      WHERE dept_id = ?
+                        AND status IN ('ACTIVE', 'ON_LEAVE')
+                  )
                 """;
 
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
-
-            ps.setBoolean(1, active);
+            ps.setInt(1, deptId);
             ps.setInt(2, deptId);
-            ps.executeUpdate();
+            return ps.executeUpdate() == 1;
         }
     }
 }
