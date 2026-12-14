@@ -63,11 +63,27 @@ public class EmploymentTypePanel extends ScreenPanel {
     }
 
     private void buttons() {
-        EmploymentTypeDTO item = selected();
-        edit.setEnabled(item != null);
-        toggle.setEnabled(item != null);
-        toggle.setText(item == null ? "활성 상태 변경" : item.active() ? "비활성화" : "활성화");
+    EmploymentTypeDTO item = selected();
+
+    // 고용형태를 선택한 경우 수정 버튼 활성화
+    edit.setEnabled(item != null);
+
+    // 참조 직원이 있는 활성 고용형태는 비활성화 불가
+    toggle.setEnabled(item != null &&
+            (!item.active() || item.usageCount() == 0));
+
+    // 현재 활성 상태에 따라 버튼 이름 변경
+    toggle.setText(item == null ? "활성 상태 변경"
+            : item.active() ? "비활성화" : "활성화");
+
+    // 비활성화할 수 없는 이유를 툴팁으로 표시
+    if (item != null && item.active() && item.usageCount() > 0) {
+        toggle.setToolTipText(
+                "참조 직원이 있어 비활성화할 수 없습니다.");
+    } else {
+        toggle.setToolTipText(null);
     }
+}
 
     private void showEmployees() throws Exception {
         EmploymentTypeDTO item = selected();
@@ -123,15 +139,50 @@ public class EmploymentTypePanel extends ScreenPanel {
         }
     }
 
-    private void changeActive() throws Exception {
-        EmploymentTypeDTO item = selected();
-        if (item == null) return;
-        boolean active = !item.active();
-        String action = active ? "활성화" : "비활성화";
-        if (JOptionPane.showConfirmDialog(this, "'" + item.name() + "' 항목을 " + action + "할까요?",
-                "상태 변경", JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
-        dao.setActive(item.id(), active);
-        search();
-        message.setText("고용형태 상태를 변경했습니다.");
+   /**
+ * 선택한 고용형태의 활성 상태를 변경한다.
+ * 참조 직원이 존재하면 비활성화할 수 없다.
+ */
+private void changeActive() throws Exception {
+    EmploymentTypeDTO item = selected();
+
+    // 선택된 고용형태가 없으면 종료
+    if (item == null) {
+        return;
     }
+
+    // 변경할 활성 상태
+    boolean active = !item.active();
+
+    // 비활성화하려는 경우 참조 직원 확인
+    if (!active && !dao.findEmployees(item.id()).isEmpty()) {
+        JOptionPane.showMessageDialog(
+                this,
+                "해당 고용형태를 참조하는 직원이 있어 비활성화할 수 없습니다.",
+                "비활성화 불가",
+                JOptionPane.WARNING_MESSAGE
+        );
+        search();
+        return;
+    }
+
+    String action = active ? "활성화" : "비활성화";
+
+    // 활성 상태 변경 여부 확인
+    if (JOptionPane.showConfirmDialog(
+            this,
+            "'" + item.name() + "' 항목을 " + action + "할까요?",
+            "상태 변경",
+            JOptionPane.YES_NO_OPTION
+    ) != JOptionPane.YES_OPTION) {
+        return;
+    }
+
+    // DB의 활성 상태 변경
+    dao.setActive(item.id(), active);
+
+    // 변경된 고용형태 목록 다시 조회
+    search();
+    message.setText("고용형태 상태를 변경했습니다.");
+}
 }
