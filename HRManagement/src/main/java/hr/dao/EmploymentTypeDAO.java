@@ -73,13 +73,52 @@ public class EmploymentTypeDAO {
         }
     }
 
-    public void setActive(int id, boolean active) throws SQLException {
-        String sql = "UPDATE employment_types SET is_active=? WHERE employment_type_id=?";
-        try (Connection conn = DBConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setBoolean(1, active);
-            ps.setInt(2, id);
-            ps.executeUpdate();
+   /**
+ * 고용형태의 활성 상태를 변경한다.
+ * 참조 직원이 존재하면 비활성화를 제한한다.
+ *
+ * @param id 고용형태 ID
+ * @param active 변경할 활성 상태
+ * @throws SQLException DB 처리 오류
+ */
+public void setActive(int id, boolean active) throws SQLException {
+
+    // 활성화는 참조 직원 여부와 관계없이 가능
+    // 비활성화는 참조 직원이 없는 경우에만 가능
+    String sql = """
+            UPDATE employment_types
+            SET is_active = ?
+            WHERE employment_type_id = ?
+              AND (
+                  ? = TRUE
+                  OR NOT EXISTS (
+                      SELECT 1
+                      FROM employees
+                      WHERE employment_type_id = ?
+                  )
+              )
+            """;
+
+    // PreparedStatement 및 try-with-resources 사용
+    try (Connection conn = DBConnection.getConnection();
+         PreparedStatement ps = conn.prepareStatement(sql)) {
+
+        // SQL문의 ?에 값 설정
+        ps.setBoolean(1, active);
+        ps.setInt(2, id);
+        ps.setBoolean(3, active);
+        ps.setInt(4, id);
+
+        // 활성 상태 변경 실행
+        int updatedRows = ps.executeUpdate();
+
+        // 비활성화가 처리되지 않은 경우 예외 발생
+        if (updatedRows == 0 && !active) {
+            throw new IllegalArgumentException(
+                    "참조 직원이 있거나 해당 고용형태가 존재하지 않아 "
+                    + "비활성화할 수 없습니다."
+            );
         }
     }
+}
 }
