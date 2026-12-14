@@ -14,6 +14,9 @@ dependencies {
     // MySQL JDBC 드라이버
     implementation 'com.mysql:mysql-connector-j:9.5.0'
 
+    // DB 연결 풀 (연결을 재사용해서 화면 전환 속도 개선)
+    implementation 'com.zaxxer:HikariCP:6.3.0'
+
     // 테스트 라이브러리
     testImplementation platform('org.junit:junit-bom:6.0.0')
     testImplementation 'org.junit.jupiter:junit-jupiter'
